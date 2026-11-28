@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { boton } from "@/lib/ui";
 import { confirmar, notificar } from "@/components/notificaciones";
 import type { ResumenInforme } from "@/lib/informe-final";
+import { EnviarAseguradora } from "@/components/enviar-aseguradora";
 
 const VEREDICTO = {
   verosimil: { t: "Verosímil", c: "bg-ok text-paper" },
@@ -78,6 +79,7 @@ export function InformeFinalPanel({ siniestroId, informeInicial, resultado }: { 
   const [resumen, setResumen] = useState<ResumenInforme | null>(null);
   const [vista, setVista] = useState<"resumido" | "completo">("resumido");
   const [resumiendo, setResumiendo] = useState(false);
+  const [enviar, setEnviar] = useState(false);
   const [ahora, setAhora] = useState(Date.now());
   const [borrando, setBorrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -256,8 +258,10 @@ export function InformeFinalPanel({ siniestroId, informeInicial, resultado }: { 
       ) : null}
       {informeInicial && !generando && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ok/30 bg-ok/5 px-4 py-3">
-          <a href={`/api/expediente-pdf?id=${siniestroId}`} className={boton.exito}>Descargar legajo final (PDF)</a>
-          <span className="text-xs text-slate">Ficha del caso, I. Resumen de los hechos, II. Fundamentación y conclusión (del informe) y III. las pruebas en el orden de los hechos, cada una con su título. Puede tardar unos segundos.</span>
+          <button onClick={() => setEnviar(true)} className={boton.exito}>Aprobar y enviar a la aseguradora</button>
+          <a href={`/api/expediente-pdf?id=${siniestroId}`} className={boton.secundario}>Descargar legajo final (PDF)</a>
+          {enviar && <EnviarAseguradora siniestroId={siniestroId} onCerrar={() => setEnviar(false)} />}
+          <span className="text-xs text-slate">El legajo: ficha del caso, I. Resumen de los hechos, II. Fundamentación y conclusión y III. las pruebas en el orden de los hechos.</span>
         </div>
       )}
       {informeInicial ? null : (

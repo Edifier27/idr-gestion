@@ -18,6 +18,8 @@ import { ReportarProblema } from "@/components/reportar-problema";
 const NAV = [
   // CRMgestion: los mensajes van primero (es la pantalla de trabajo del admin).
   { href: "/whatsapp", label: "WhatsApp", icon: IconChat, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: true },
+  // "Para hoy": lo que necesita acción del admin ya (y su pantalla de entrada).
+  { href: "/admin/hoy", label: "Para hoy", icon: IconHoy, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: true },
   { href: "/panel", label: "Tablero", icon: IconGrid, soloAdmin: false, quick: undefined as string | undefined, enBarraInferior: true },
   { href: "/pipeline", label: "Pipeline", icon: IconColumnas, soloAdmin: false, quick: undefined as string | undefined, enBarraInferior: true },
   { href: "/admin/operadores", label: "Panel de operadores", icon: IconOperadores, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
@@ -227,6 +229,9 @@ function IconChevron({ colapsado }: { colapsado: boolean }) {
       <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+function IconHoy() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0"><rect x="1.5" y="2.5" width="13" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><path d="M5.5 10l1.8 1.8L10.8 8.3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 }
 function IconGrid() {
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0"><rect x="1" y="1" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/><rect x="9" y="1" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/><rect x="1" y="9" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/><rect x="9" y="9" width="6" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/></svg>;

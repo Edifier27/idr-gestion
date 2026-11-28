@@ -14,6 +14,9 @@ import { PuntoUrgente } from "@/components/punto-urgente";
 import { plazoInforme } from "@/lib/etapa-contacto";
 import { tarjetaElevada, tarjetaClickeable, selectCampo, colorPorTexto, cinta, cintaTexto } from "@/lib/ui";
 import { SelectShell } from "@/components/select-shell";
+import { useRouter } from "next/navigation";
+import { notificar } from "@/components/notificaciones";
+import { RESOLUCIONES_IA, generarInformes } from "@/lib/informes-cliente";
 
 type QuickFilter = "hoy" | "todos" | "pendientes" | "sin_informe" | "vencidos" | "derivados" | "cerrados";
 
@@ -75,6 +78,21 @@ export function TablaSiniestros({ rows, esAdmin, operadoresExistentes, ordenAdmi
   const quickUrl = searchParams.get("quick");
   const quickInicial: QuickFilter = quickUrl === "cerrados" ? "cerrados" : quickUrl === "derivados" ? "derivados" : "hoy";
   const [quick, setQuick] = useState<QuickFilter>(quickInicial);
+  // Tanda de informes con IA (solo admin): casos elegidos y la resolución para todos.
+  const router = useRouter();
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const [resolucionTanda, setResolucionTanda] = useState("ia");
+  const [lanzando, setLanzando] = useState(false);
+  const alternar = (id: string) => setElegidos(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  async function generarTanda() {
+    setLanzando(true);
+    const r = await generarInformes(Array.from(elegidos), resolucionTanda);
+    setLanzando(false);
+    if (r.ok) notificar.ok(`Se están generando ${r.ok} informe${r.ok === 1 ? "" : "s"}. Seguí trabajando: te aviso cuando estén.`);
+    if (r.errores.length) notificar.error(`${r.errores.length} no se pudieron arrancar.`);
+    setElegidos(new Set());
+    router.refresh();
+  }
   const [mostrarResumen, setMostrarResumen] = useState(false);
   const [operador, setOperador] = useState("");
   const [compania, setCompania] = useState("");
@@ -335,7 +353,26 @@ export function TablaSiniestros({ rows, esAdmin, operadoresExistentes, ordenAdmi
           </p>
         </div>
       ) : (
-        <Tabla rows={filtradas} esAdmin={esAdmin} />
+        <Tabla rows={filtradas} esAdmin={esAdmin} elegidos={elegidos} onElegir={alternar} />
+      )}
+      {esAdmin && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
+          <button onClick={() => setElegidos(new Set(filtradas.filter(r => r.etapaContacto === "informe_enviado" && !r.informeFinal?.trim()).map(r => r.id)))} className="underline decoration-dotted underline-offset-2 hover:text-ink">
+            Elegir los que tienen la parte del operador terminada y les falta el informe
+          </button>
+        </div>
+      )}
+      {esAdmin && elegidos.size > 0 && (
+        <div className="fixed inset-x-0 bottom-20 z-40 mx-auto flex w-[min(720px,calc(100vw-2rem))] flex-wrap items-center gap-2 rounded-xl bg-ink px-4 py-3 text-sm text-paper shadow-2xl md:bottom-6">
+          <span className="font-semibold">{elegidos.size} caso{elegidos.size === 1 ? "" : "s"} elegido{elegidos.size === 1 ? "" : "s"}</span>
+          <select value={resolucionTanda} onChange={e => setResolucionTanda(e.target.value)} className="rounded-md bg-white px-2 py-1 text-xs text-ink" aria-label="Resolución para todos">
+            {RESOLUCIONES_IA.map(r => <option key={r.v} value={r.v}>{r.t}</option>)}
+          </select>
+          <button onClick={generarTanda} disabled={lanzando} className="rounded-md bg-azul px-3 py-1.5 text-xs font-semibold text-paper hover:opacity-90 disabled:opacity-50">
+            {lanzando ? "Arrancando…" : "Generar informes con IA"}
+          </button>
+          <button onClick={() => setElegidos(new Set())} className="ml-auto text-xs text-paper/70 hover:text-paper">Quitar selección</button>
+        </div>
       )}
     </div>
   );
@@ -549,10 +586,11 @@ function CartelEtapa({ s }: { s: SiniestroRow }) {
   );
 }
 
-function Tabla({ rows, esAdmin }: { rows: SiniestroRow[]; esAdmin: boolean }) {
+function Tabla({ rows, esAdmin, elegidos, onElegir }: { rows: SiniestroRow[]; esAdmin: boolean; elegidos?: Set<string>; onElegir?: (id: string) => void }) {
   return (
     <div className="space-y-2">
       {rows.map(s => {
+        const conCasilla = esAdmin && onElegir;
         const dias = s.fechaLimite ? Math.ceil((new Date(s.fechaLimite).getTime() - Date.now()) / 86400000) : null;
         const venceColor = dias === null ? "text-slate" : dias < 0 ? "text-fraude" : dias <= 3 ? "text-amber" : "text-slate";
         const venceTexto = dias === null ? "Sin vencimiento" : dias < 0 ? `Vencido hace ${Math.abs(dias)}d` : `Vence en ${dias}d`;
@@ -562,10 +600,15 @@ function Tabla({ rows, esAdmin }: { rows: SiniestroRow[]; esAdmin: boolean }) {
         // pasa al renglón de abajo, junto con asegurado/DNI/tipo.
         const operadorRibbon = s.operador ?? "Sin operador";
         return (
+          <div key={s.id} className="flex items-stretch gap-2">
+          {conCasilla && (
+            <label className="flex w-6 shrink-0 cursor-pointer items-center justify-center" title="Elegir para generar informes en tanda">
+              <input type="checkbox" checked={elegidos?.has(s.id) ?? false} onChange={() => onElegir!(s.id)} className="h-4 w-4 accent-azul" />
+            </label>
+          )}
           <a
-            key={s.id}
             href={`/siniestros/${s.id}`}
-            className={`group flex ${tarjetaClickeable}`}
+            className={`group flex min-w-0 flex-1 ${tarjetaClickeable}`}
           >
             {/* Sin overflow-hidden acá (recorta la cinta si el nombre no
                 entra en la altura de la fila) — el redondeo va directo en
@@ -610,6 +653,7 @@ function Tabla({ rows, esAdmin }: { rows: SiniestroRow[]; esAdmin: boolean }) {
               </div>
             </div>
           </a>
+          </div>
         );
       })}
     </div>
