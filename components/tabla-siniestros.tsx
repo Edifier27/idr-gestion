@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { guardarListaCasos } from "@/lib/lista-casos";
 import { RUBROS, rubroDeTipo } from "@/lib/tipos-siniestro";
 import { useSearchParams } from "next/navigation";
 import type { SiniestroRow } from "@/lib/db/schema";
@@ -195,6 +196,8 @@ export function TablaSiniestros({ rows, esAdmin, operadoresExistentes, ordenAdmi
     // Lo más urgente primero; a igual urgencia, el orden que fijó el admin.
     return [...out].sort((a, b) => prioridad(b, esAdmin) - prioridad(a, esAdmin) || (ordenAdmin[a.id] ?? 1e9) - (ordenAdmin[b.id] ?? 1e9));
   }, [rows, quick, operador, compania, rubro, etapaContacto, resultado, busqueda, esAdmin, ordenAdmin]);
+  // Para pasar al caso siguiente/anterior del mismo filtro desde el caso (J/K).
+  useEffect(() => { guardarListaCasos(filtradas.map(r => ({ id: r.id, nro: r.nroSiniestro ?? r.numeroGestion ?? "" }))); }, [filtradas]);
 
   // El resumen (por operador + resultados) queda un click abajo por default:
   // si algo ahí adentro está activo como filtro, lo mostramos igual para que

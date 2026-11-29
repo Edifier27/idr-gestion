@@ -23,6 +23,7 @@ const NAV = [
   { href: "/admin/operadores", label: "Panel de operadores", icon: IconOperadores, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
   { href: "/base", label: "Base de datos", icon: IconTabla, soloAdmin: false, quick: undefined as string | undefined, enBarraInferior: false },
   { href: "/panel?quick=cerrados", label: "Cerrados", icon: IconArchive, soloAdmin: false, quick: "cerrados", enBarraInferior: true },
+  { href: "/admin/metricas", label: "Métricas", icon: IconMetricas, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
   { href: "/admin/ranking", label: "Ranking", icon: IconTrophy, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
   { href: "/admin/usuarios", label: "Usuarios", icon: IconUsers, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
   { href: "/admin/mail", label: "Mail", icon: IconMail, soloAdmin: true, quick: undefined as string | undefined, enBarraInferior: false },
@@ -227,6 +228,9 @@ function IconChevron({ colapsado }: { colapsado: boolean }) {
       <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+function IconMetricas() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0"><path d="M1.5 14.5h13" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><path d="M3 11.5l3.5-4 3 2.5L14 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/><circle cx="14" cy="4" r="1.2" fill="currentColor"/></svg>;
 }
 function IconHoy() {
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0"><rect x="1.5" y="2.5" width="13" height="12" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><path d="M5.5 10l1.8 1.8L10.8 8.3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>;

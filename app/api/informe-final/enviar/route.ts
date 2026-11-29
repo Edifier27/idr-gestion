@@ -7,15 +7,15 @@ import { enviarMail } from "@/lib/gmail";
 import { construirExpedientePDF } from "@/lib/expediente";
 import { asegurarTablasGmail } from "@/lib/db/asegurar-gmail";
 import { asegurarEstadoInformeFinal } from "@/lib/db/asegurar-informe-final-estado";
+import { registrarEvento } from "@/lib/eventos-caso";
+import { calcularFacturacion, formatARS } from "@/lib/facturacion";
+import { ETIQUETA_RESULTADO, cuerpoPlantilla, plantillaDeResultado } from "@/lib/plantillas-aseguradora";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const RESULTADOS = ["sin_fraude", "con_fraude", "posible_fraude", "desistido", "rechazo", "sin_cobertura"];
-const ETIQUETA: Record<string, string> = {
-  sin_fraude: "Sin fraude — continuidad del trámite", con_fraude: "Fraude — rechazo", posible_fraude: "Posible fraude — ampliación de investigación",
-  desistido: "Desistimiento del asegurado", rechazo: "Rechazo", sin_cobertura: "Sin cobertura — rechazo",
-};
+const RESULTADOS = Object.keys(ETIQUETA_RESULTADO);
+const ETIQUETA = ETIQUETA_RESULTADO;
 
 async function caso(siniestroId: string) {
   const session = await sesionRequerida();
@@ -41,24 +41,15 @@ export async function GET(req: NextRequest) {
     ? (await db.select({ para: mailEnviado.para }).from(mailEnviado).innerJoin(siniestros, eq(siniestros.id, mailEnviado.siniestroId))
         .where(eq(siniestros.compania, s.compania)).orderBy(desc(mailEnviado.creadoEn)).limit(1))[0]?.para ?? ""
     : "";
-  const r = (await db.execute(sql`SELECT informe_final_resolucion AS resolucion, informe_final_resumen->>'sugerencia' AS sugerencia FROM siniestros WHERE id = ${s.id}`)).rows[0] as { resolucion: string | null; sugerencia: string | null } | undefined;
+  const r = (await db.execute(sql`SELECT informe_final_resolucion AS resolucion, informe_final_resumen->>'sugerencia' AS sugerencia, informe_final_resumen->'faltan' AS faltan FROM siniestros WHERE id = ${s.id}`)).rows[0] as { resolucion: string | null; sugerencia: string | null; faltan: string[] | null } | undefined;
   const porSugerencia: Record<string, string> = { continuidad: "sin_fraude", rechazo: "con_fraude", ampliar: "posible_fraude" };
   const resultado = s.resultado !== "pendiente" ? s.resultado : r?.resolucion ?? porSugerencia[r?.sugerencia ?? ""] ?? "sin_fraude";
   const nombre = s.asegurado ?? s.denunciante ?? "";
   const asunto = `Stro ${s.nroSiniestro ?? s.numeroGestion ?? ""} — ${nombre} — Informe de investigación`.replace(/\s+/g, " ").trim();
-  const cuerpo = [
-    "Buenos días,",
-    "",
-    `Adjuntamos el informe de investigación del siniestro N° ${s.nroSiniestro ?? "—"}${s.numeroGestion ? ` (gestión ${s.numeroGestion})` : ""}, asegurado ${nombre || "—"}.`,
-    "",
-    `Resolución: ${ETIQUETA[resultado] ?? resultado}.`,
-    "",
-    "Quedamos a disposición por cualquier consulta.",
-    "",
-    "Saludos cordiales,",
-    "IDR Gestión",
-  ].join("\n");
-  return NextResponse.json({ para: previo, asunto, cuerpo, resultado });
+  const plantilla = plantillaDeResultado(resultado);
+  const datosMail = { nro: s.nroSiniestro, gestion: s.numeroGestion, asegurado: nombre, faltan: Array.isArray(r?.faltan) ? r.faltan : [] };
+  const cuerpo = cuerpoPlantilla(plantilla, resultado, datosMail);
+  return NextResponse.json({ para: previo, asunto, cuerpo, resultado, plantilla, datosMail, kmTotal: s.kmTotal });
 }
 
 // POST /api/informe-final/enviar { siniestroId, para, asunto, cuerpo, resultado }
@@ -73,6 +64,9 @@ export async function POST(req: NextRequest) {
   const asunto = String(body?.asunto ?? "").trim();
   const cuerpo = String(body?.cuerpo ?? "");
   const resultado = String(body?.resultado ?? "");
+  // Facturación en el mismo paso: el km confirmado deja el monto calculado.
+  const km = body?.km === null || body?.km === "" || body?.km === undefined ? null : Number(body.km);
+  if (km !== null && (Number.isNaN(km) || km < 0)) return NextResponse.json({ error: "El km no es válido." }, { status: 400 });
   if (!para || !asunto) return NextResponse.json({ error: "Faltan el destinatario o el asunto." }, { status: 400 });
   if (!RESULTADOS.includes(resultado)) return NextResponse.json({ error: "Elegí la resolución." }, { status: 400 });
   if (!s.informeFinal?.trim()) return NextResponse.json({ error: "Este caso todavía no tiene informe final." }, { status: 400 });
@@ -91,11 +85,14 @@ export async function POST(req: NextRequest) {
     if (!expediente) throw new Error("No se pudo armar el legajo.");
     const nombreArchivo = `Stro ${s.nroSiniestro ?? s.id} ${s.asegurado ?? ""} ${s.compania ?? ""}`.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim();
     await enviarMail({ para, asunto, cuerpo, adjuntos: [{ nombre: `${nombreArchivo}.pdf`, tipo: "application/pdf", bytes: expediente.bytes }], conexionId: conexion.conexionId });
-    await db.update(siniestros).set({ estado: "elevado", actualizadoEn: new Date() }).where(eq(siniestros.id, s.id));
+    const kmFinal = km ?? s.kmTotal;
+    const facturar = calcularFacturacion(kmFinal);
+    await db.update(siniestros).set({ estado: "elevado", kmTotal: kmFinal, facturar, actualizadoEn: new Date() }).where(eq(siniestros.id, s.id));
+    await registrarEvento(s.id, "enviado_aseguradora", s.operador);
     await db.insert(mailEnviado).values({ siniestroId: s.id, para, asunto, enviadoPor: session.user.username });
     await db.insert(bitacora).values({
       siniestroId: s.id, tipo: "mail", autor: session.user.name ?? session.user.username, autorEsAdmin: true, leida: true,
-      nota: `Informe final enviado a la aseguradora (${para}) con el legajo en PDF. Resolución: ${ETIQUETA[resultado]}. El caso pasó a "Elevado".`,
+      nota: `Informe final enviado a la aseguradora (${para}) con el legajo en PDF. Resolución: ${ETIQUETA[resultado]}. El caso pasó a "Elevado"${facturar != null ? ` y quedó listo para facturar: ${kmFinal} km, ${formatARS(facturar)}` : " (sin km cargado para facturar)"}.`,
     });
     return NextResponse.json({ ok: true });
   } catch (err) {
