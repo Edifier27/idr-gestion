@@ -26,6 +26,7 @@ import { EtapaContactoBadge } from "@/components/etapa-contacto-badge";
 import { CerrarCasoBoton } from "@/components/cerrar-caso-boton";
 import { CasoWizard } from "@/components/caso-wizard";
 import { MiniNavScrollSpy } from "@/components/mini-nav-scroll-spy";
+import { NavegacionCasos } from "@/components/navegacion-casos";
 import { boton, tarjetaElevada, colorPorTexto } from "@/lib/ui";
 import { Icono } from "@/components/iconos-idr";
 
@@ -92,9 +93,12 @@ export default async function Detalle({ params }: { params: { id: string } }) {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
-      <a href="/panel" className="mb-4 inline-flex items-center gap-1 text-sm text-slate hover:text-ink">
-        <span aria-hidden>←</span> Tablero
-      </a>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <a href="/panel" className="inline-flex items-center gap-1 text-sm text-slate hover:text-ink">
+          <span aria-hidden>←</span> Tablero
+        </a>
+        {esAdmin && <NavegacionCasos siniestroId={s.id} />}
+      </div>
 
       {/* Cabecera: tarjeta azul con degradé — de un vistazo, el caso y en qué
           etapa está (mismo lenguaje que la maqueta de diseño que aprobó
@@ -358,7 +362,7 @@ export default async function Detalle({ params }: { params: { id: string } }) {
               accento="ink"
               extra={<span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber to-amber/70 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink"><Icono n="candado" size={12} />Solo vos — para el mail</span>}
             >
-              <InformeFinalPanel siniestroId={s.id} informeInicial={s.informeFinal} resultado={s.resultado} />
+              <InformeFinalPanel siniestroId={s.id} informeInicial={s.informeFinal} resultado={s.resultado} operador={s.operador} />
             </Bloque>
           </div>
         )}

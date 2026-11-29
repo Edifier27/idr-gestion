@@ -85,6 +85,12 @@ export function EvidenciaPanel({ siniestroId, tipo, archivosIniciales, onArchivo
   const dragCounter = useRef(0);
 
   useEffect(() => { onArchivosChange?.(archivos); }, [archivos]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Atajo "V" del caso (NavegacionCasos): abre el visor en la primera prueba.
+  useEffect(() => {
+    const abrir = () => { if (archivos.length) setVisor(v => v ?? 0); };
+    window.addEventListener("abrir-visor-pruebas", abrir);
+    return () => window.removeEventListener("abrir-visor-pruebas", abrir);
+  }, [archivos.length]);
 
   // categoriaForzada (para los botones de captura rápida): NO alcanza con
   // hacer setCategoria(cat) y después llamar onFiles() — React no actualiza

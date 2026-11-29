@@ -5,6 +5,7 @@ import { siniestros } from "@/lib/db/schema";
 import { calcularFacturacion } from "@/lib/facturacion";
 import { sesionRequerida, puedeVerCaso, puedeVerFacturacion, ocultarFacturacion, conexionGmailDeSesion } from "@/lib/acceso";
 import { avisarAsignacion } from "@/lib/aviso-asignacion";
+import { registrarEvento } from "@/lib/eventos-caso";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,6 +86,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   const [row] = await db.update(siniestros).set(patch).where(eq(siniestros.id, params.id)).returning();
   if (!row) return NextResponse.json({ error: "No existe." }, { status: 404 });
+
+  // Historial para las métricas (cuánto tarda cada etapa).
+  if (typeof patch.etapaContacto === "string" && patch.etapaContacto !== actual.etapaContacto) await registrarEvento(row.id, `etapa:${patch.etapaContacto}`, row.operador);
+  if (typeof patch.estado === "string" && patch.estado !== actual.estado) await registrarEvento(row.id, `estado:${patch.estado}`, row.operador);
 
   // Aviso automático por mail al operador cuando se le asigna (o reasigna)
   // el caso — antes esto se enteraba solo si entraba al tablero. No

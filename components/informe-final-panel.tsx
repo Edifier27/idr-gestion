@@ -6,6 +6,7 @@ import { boton } from "@/lib/ui";
 import { confirmar, notificar } from "@/components/notificaciones";
 import type { ResumenInforme } from "@/lib/informe-final";
 import { EnviarAseguradora } from "@/components/enviar-aseguradora";
+import { PedirFaltantes } from "@/components/pedir-faltantes";
 
 const VEREDICTO = {
   verosimil: { t: "Verosímil", c: "bg-ok text-paper" },
@@ -26,7 +27,7 @@ const SUGERENCIA = { continuidad: "Continuidad del trámite", rechazo: "Rechazo"
 
 // Informe resumido: para decidir en 20 segundos (mismos puntos críticos que
 // las secciones 4 y 5 del informe modelo).
-function Resumido({ r }: { r: ResumenInforme }) {
+function Resumido({ r, siniestroId, operador }: { r: ResumenInforme; siniestroId: string; operador: string | null }) {
   const v = VEREDICTO[r.veredicto];
   return (
     <div className="space-y-3 p-4 text-sm text-ink">
@@ -58,6 +59,7 @@ function Resumido({ r }: { r: ResumenInforme }) {
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate">Falta</p>
           <ul className="space-y-1">{r.faltan.map((x, i) => <li key={i} className="flex gap-1.5 text-xs leading-snug"><span className="text-slate">○</span>{x}</li>)}</ul>
+          <PedirFaltantes siniestroId={siniestroId} faltan={r.faltan} operador={operador} />
         </div>
       )}
       {r.sugerencia_texto && <p className="rounded-md bg-ink/[0.04] px-3 py-2 text-xs"><b>Sugerencia:</b> {r.sugerencia_texto}</p>}
@@ -68,7 +70,7 @@ function Resumido({ r }: { r: ResumenInforme }) {
 // Igual que InformePanel, pero apunta a /api/informe-final y al campo
 // informe_final: la resolución privada del admin, que el operador no ve
 // (puedeVerInformeFinal en lib/acceso.ts).
-export function InformeFinalPanel({ siniestroId, informeInicial, resultado }: { siniestroId: string; informeInicial: string | null; resultado?: string }) {
+export function InformeFinalPanel({ siniestroId, informeInicial, resultado, operador = null }: { siniestroId: string; informeInicial: string | null; resultado?: string; operador?: string | null }) {
   const [resolucion, setResolucion] = useState(RESOLUCIONES.some(r => r.v === resultado) ? resultado! : "ia");
   const router = useRouter();
   // El informe se genera en el servidor: aunque cierres o cambies de página
@@ -247,7 +249,7 @@ export function InformeFinalPanel({ siniestroId, informeInicial, resultado }: { 
           {vista === "completo" ? (
             <pre className="max-h-[32rem] overflow-y-auto whitespace-pre-wrap p-4 text-xs leading-relaxed text-ink">{informeInicial}</pre>
           ) : resumen ? (
-            <Resumido r={resumen} />
+            <Resumido r={resumen} siniestroId={siniestroId} operador={operador} />
           ) : (
             <div className="flex flex-wrap items-center gap-3 p-4 text-sm text-slate">
               Este informe todavía no tiene versión resumida.
