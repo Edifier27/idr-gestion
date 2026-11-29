@@ -14,6 +14,7 @@ export function PedirFaltantes({ siniestroId, faltan, operador }: { siniestroId:
   const [elegidos, setElegidos] = useState<boolean[]>(() => faltan.map(() => true));
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [porWhatsapp, setPorWhatsapp] = useState(true);
 
   const armar = (marcas: boolean[]) => {
     const items = faltan.filter((_, i) => marcas[i]);
@@ -38,10 +39,14 @@ export function PedirFaltantes({ siniestroId, faltan, operador }: { siniestroId:
   async function enviar() {
     setEnviando(true);
     try {
-      const res = await fetch(`/api/bitacora/${siniestroId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: "pregunta", nota }) });
+      const res = await fetch(`/api/bitacora/${siniestroId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: "pregunta", nota, whatsapp: porWhatsapp }) });
       const d = await res.json().catch(() => null);
       if (!res.ok) throw new Error(d?.error ?? "No se pudo mandar el pedido.");
-      notificar.ok(`Pedido enviado${operador ? ` a ${operador}` : ""}: le aparece en el chat del caso.`);
+      const wa: Record<string, string> = {
+        enviado: " y por WhatsApp", sin_chat: ". Por WhatsApp no salió: no tiene chat con el CRM",
+        sin_ventana: ". Por WhatsApp no salió: pasaron más de 24 h de su último mensaje", error: ". Por WhatsApp no salió",
+      };
+      notificar.ok(`Pedido enviado${operador ? ` a ${operador}` : ""}: le aparece en el chat del caso${wa[d?.whatsapp] ?? ""}.`);
       setAbierto(false);
       router.refresh();
     } catch (e) {
@@ -66,7 +71,10 @@ export function PedirFaltantes({ siniestroId, faltan, operador }: { siniestroId:
         ))}
       </div>
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={6} className={`w-full resize-y font-sans text-xs ${campo}`} />
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="mr-auto flex items-center gap-1.5 text-xs text-slate">
+          <input type="checkbox" checked={porWhatsapp} onChange={e => setPorWhatsapp(e.target.checked)} /> También por WhatsApp
+        </label>
         <button onClick={() => setAbierto(false)} className={boton.ghost}>Cancelar</button>
         <button onClick={enviar} disabled={enviando || !nota.trim() || !elegidos.some(Boolean)} className={boton.primario}>{enviando ? "Enviando…" : "Mandar pedido"}</button>
       </div>

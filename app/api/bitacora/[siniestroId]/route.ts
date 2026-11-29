@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, desc } from "drizzle-orm";
 import { getDb, dbConfigurada } from "@/lib/db";
 import { bitacora, siniestros } from "@/lib/db/schema";
+import { sql } from "drizzle-orm";
 import { sesionRequerida, puedeVerCaso, esAdmin } from "@/lib/acceso";
+import { responder } from "@/lib/whatsapp/asignar";
+import { asegurarTablasWhatsapp } from "@/lib/db/asegurar-whatsapp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: { siniestroId
   const [caso] = await db.select().from(siniestros).where(eq(siniestros.id, params.siniestroId));
   if (!caso) return NextResponse.json({ error: "No existe." }, { status: 404 });
   if (!puedeVerCaso(session, caso.operador)) return NextResponse.json({ error: "No autorizado." }, { status: 403 });
-  const { tipo = "nota", nota } = await req.json();
+  const { tipo = "nota", nota, whatsapp = false } = await req.json();
   if (!nota?.trim()) return NextResponse.json({ error: "La nota no puede estar vacía." }, { status: 400 });
   // "devolucion" (pedido de corrección) solo la escribe el admin; "pedido_ayuda"
   // solo el operador — no tiene sentido al revés, y evita que alguien la use
@@ -47,5 +50,20 @@ export async function POST(req: NextRequest, { params }: { params: { siniestroId
       leida: false,
     })
     .returning();
-  return NextResponse.json({ entrada: row }, { status: 201 });
+  // CRMgestion: el pedido del admin también le llega al operador por WhatsApp
+  // (solo con la ventana de 24 h abierta: fuera de ella Meta no deja mandar texto).
+  let porWhatsapp: "enviado" | "sin_chat" | "sin_ventana" | "error" | null = null;
+  if (whatsapp && esAdmin(session) && caso.operador) {
+    try {
+      await asegurarTablasWhatsapp();
+      const conv = (await db.execute(sql`SELECT id, telefono, ventana_hasta > now() AS abierta FROM wa_conversacion WHERE operador = ${caso.operador} ORDER BY ultimo_en DESC LIMIT 1`)).rows[0] as { id: string; telefono: string; abierta: boolean | null } | undefined;
+      if (!conv) porWhatsapp = "sin_chat";
+      else if (!conv.abierta) porWhatsapp = "sin_ventana";
+      else {
+        await responder(conv.id, conv.telefono, `Caso ${caso.nroSiniestro ?? caso.numeroGestion ?? ""} — ${caso.asegurado ?? ""}\n\n${nota.trim()}`, session.user.name ?? session.user.username);
+        porWhatsapp = "enviado";
+      }
+    } catch { porWhatsapp = "error"; }
+  }
+  return NextResponse.json({ entrada: row, whatsapp: porWhatsapp }, { status: 201 });
 }
